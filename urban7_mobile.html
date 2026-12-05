@@ -1,0 +1,149 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+<title>URBAN 7 — Prototype 3D</title>
+<style>
+  *{box-sizing:border-box} html,body{margin:0;width:100%;height:100%;overflow:hidden;background:#101820;font-family:system-ui,-apple-system,Segoe UI,sans-serif;touch-action:none}
+  #game{position:fixed;inset:0} canvas{display:block}
+  #hud{position:fixed;inset:0;pointer-events:none;color:white}
+  #brand{position:absolute;top:14px;left:16px;font-weight:900;letter-spacing:2px;font-size:19px;text-shadow:0 2px 8px #000}
+  #mission{position:absolute;top:48px;left:16px;padding:8px 11px;background:#101820bb;border:1px solid #ffffff30;border-radius:9px;font-size:12px}
+  #stats{position:absolute;top:14px;right:14px;text-align:right;font-size:12px;text-shadow:0 2px 5px #000}
+  #help{position:absolute;bottom:15px;left:50%;transform:translateX(-50%);padding:7px 12px;border-radius:20px;background:#101820aa;font-size:11px;white-space:nowrap}
+  #joystick{position:absolute;left:22px;bottom:28px;width:118px;height:118px;border-radius:50%;background:#ffffff20;border:2px solid #ffffff70;pointer-events:auto;touch-action:none}
+  #stick{position:absolute;left:34px;top:34px;width:46px;height:46px;border-radius:50%;background:#ffffffb8;box-shadow:0 2px 10px #0008}
+  #actions{position:absolute;right:18px;bottom:28px;display:flex;flex-direction:column;gap:10px;pointer-events:auto}
+  .act{width:62px;height:62px;border-radius:50%;border:1px solid #ffffffaa;background:#142b38cc;color:white;font-weight:800;font-size:11px;touch-action:none}
+  #desktop{position:absolute;bottom:20px;left:50%;transform:translateX(-50%);font-size:12px;background:#101820aa;padding:8px 12px;border-radius:9px}
+  #toast{position:absolute;top:90px;left:50%;transform:translateX(-50%);background:#101820dd;padding:10px 15px;border-radius:10px;opacity:0;transition:opacity .25s}
+  @media (hover:hover) and (pointer:fine){#joystick,#actions{display:none}#help{bottom:15px}#desktop{display:block}}
+  @media (hover:none){#desktop{display:none}}
+</style>
+</head>
+<body>
+<div id="game"></div>
+<div id="hud">
+ <div id="brand">URBAN <span style="color:#ffb347">7</span></div>
+ <div id="mission">MISSION 01 · Explore la ville<br><span style="opacity:.7">Trouve les habitants et découvre le quartier.</span></div>
+ <div id="stats">● <span style="color:#77f0a3">EN LIGNE</span><br>QUARTIER : CENTRE-VILLE</div>
+ <div id="toast"></div>
+ <div id="joystick"><div id="stick"></div></div>
+ <div id="actions"><button class="act" id="run">COURIR</button><button class="act" id="interact">PARLER</button></div>
+ <div id="help">WASD / flèches : bouger · Maj : courir · E : parler · Souris : caméra</div>
+ <div id="desktop">Prototype jouable · Monde ouvert 3D</div>
+</div>
+<script type="module">
+import * as THREE from 'https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js';
+
+const root=document.querySelector('#game');
+const scene=new THREE.Scene();
+scene.background=new THREE.Color(0x9db9c8);
+scene.fog=new THREE.Fog(0x9db9c8,38,145);
+const camera=new THREE.PerspectiveCamera(65,innerWidth/innerHeight,.1,220);
+const renderer=new THREE.WebGLRenderer({antialias:true});
+renderer.setPixelRatio(Math.min(devicePixelRatio,1.8)); renderer.setSize(innerWidth,innerHeight);
+renderer.shadowMap.enabled=true; renderer.shadowMap.type=THREE.PCFSoftShadowMap;
+renderer.outputColorSpace=THREE.SRGBColorSpace; root.appendChild(renderer.domElement);
+scene.add(new THREE.HemisphereLight(0xdceeff,0x59604b,2.0));
+const sun=new THREE.DirectionalLight(0xffedcf,2.2); sun.position.set(-25,40,18); sun.castShadow=true; sun.shadow.mapSize.set(2048,2048); sun.shadow.camera.left=-55;sun.shadow.camera.right=55;sun.shadow.camera.top=55;sun.shadow.camera.bottom=-55;scene.add(sun);
+const mat=(c,r=.85,m=0)=>new THREE.MeshStandardMaterial({color:c,roughness:r,metalness:m});
+const groundMat=mat(0x71816c), roadMat=mat(0x30363b), sidewalkMat=mat(0x999b98), white=mat(0xe9e5d7);
+function box(parent,x,y,z,sx,sy,sz,material){const o=new THREE.Mesh(new THREE.BoxGeometry(sx,sy,sz),material);o.position.set(x,y,z);o.castShadow=true;o.receiveShadow=true;parent.add(o);return o;}
+const ground=new THREE.Mesh(new THREE.PlaneGeometry(220,220),groundMat);ground.rotation.x=-Math.PI/2;ground.position.y=-.12;ground.receiveShadow=true;scene.add(ground);
+// Streets, pavements and markings
+for(let k=-2;k<=2;k++){
+ const p=k*24;
+ const road1=new THREE.Mesh(new THREE.PlaneGeometry(13,120),roadMat);road1.rotation.x=-Math.PI/2;road1.position.set(p,0,0);scene.add(road1);
+ const road2=new THREE.Mesh(new THREE.PlaneGeometry(120,13),roadMat);road2.rotation.x=-Math.PI/2;road2.position.set(0,.005,p);scene.add(road2);
+ for(let t=-50;t<=50;t+=8){box(scene,p,.025,t, .16,.025,3.2,white);box(scene,t,.03,p,3.2,.025,.16,white);}
+ for(const side of [-1,1]){
+  const a=new THREE.Mesh(new THREE.PlaneGeometry(2.2,120),sidewalkMat);a.rotation.x=-Math.PI/2;a.position.set(p+side*7.7,.015,0);scene.add(a);
+  const b=new THREE.Mesh(new THREE.PlaneGeometry(120,2.2),sidewalkMat);b.rotation.x=-Math.PI/2;b.position.set(0,.02,p+side*7.7);scene.add(b);
+ }
+}
+// City blocks
+const buildingColors=[0xb8a99a,0x9baeb1,0xc3bca9,0x7d8d91,0xd1c4ad,0x8c9990];
+for(let ix=-2;ix<2;ix++)for(let iz=-2;iz<2;iz++){
+ const cx=ix*24+12,cz=iz*24+12;
+ for(let j=0;j<3;j++){
+  const x=cx+(j-1)*6.5,z=cz+(j%2?4:-4);
+  const h=7+Math.random()*17,w=5.2,d=6.2;
+  const b=box(scene,x,h/2,z,w,h,d,mat(buildingColors[Math.floor(Math.random()*buildingColors.length)]));
+  // windows on street-facing side
+  const win=mat(0x466575,.28,.25);
+  for(let yy=2.2;yy<h-1;yy+=2.6)for(let xx=-1.5;xx<=1.5;xx+=2.8){
+   box(scene,x+xx,yy,z+d/2+.012,.95,1.25,.04,win);
+  }
+  box(scene,x,h+.12,z,w+.25,.25,d+.25,mat(0x555c60));
+ }
+}
+// Park trees and benches
+function tree(x,z){const trunk=new THREE.Mesh(new THREE.CylinderGeometry(.18,.25,2.2,7),mat(0x60442e));trunk.position.set(x,1,z);trunk.castShadow=true;scene.add(trunk);const crown=new THREE.Mesh(new THREE.SphereGeometry(1.45,9,7),mat(0x416b49));crown.position.set(x,3,z);crown.castShadow=true;scene.add(crown);}
+for(let i=0;i<18;i++){const x=-45+(i%6)*5.5,z=35+Math.floor(i/6)*5;tree(x,z);}
+box(scene,-31,.45,43,3,.18,.7,mat(0x76513a));
+// Player
+const player=new THREE.Group();scene.add(player);
+const skin=mat(0xc58f6c), shirt=mat(0x245a78), pants=mat(0x252d39), shoe=mat(0x17191b);
+const torso= new THREE.Mesh(new THREE.CapsuleGeometry(.42,.65,5,8),shirt);torso.position.y=1.35;torso.castShadow=true;player.add(torso);
+const head=new THREE.Mesh(new THREE.SphereGeometry(.27,12,10),skin);head.position.y=2.05;head.castShadow=true;player.add(head);
+const hair=new THREE.Mesh(new THREE.SphereGeometry(.275,12,7,0,Math.PI*2,0,Math.PI*.52),mat(0x29211e));hair.position.y=2.13;player.add(hair);
+const legs=[];
+for(const x of [-.19,.19]){const leg=new THREE.Mesh(new THREE.CapsuleGeometry(.14,.55,4,7),pants);leg.position.set(x,.55,0);player.add(leg);legs.push(leg);const foot=box(player,x,.16,.12,.25,.16,.42,shoe);}
+player.position.set(0,0,0);
+// NPCs
+const npcs=[];
+const outfits=[0x9d493d,0x3e765c,0x66558e,0xb28a39,0x426b91,0x9b6c83];
+function makeNPC(x,z,i){
+ const g=new THREE.Group();scene.add(g);g.position.set(x,0,z);
+ const body=new THREE.Mesh(new THREE.CapsuleGeometry(.36,.62,5,8),mat(outfits[i%outfits.length]));body.position.y=1.27;body.castShadow=true;g.add(body);
+ const h=new THREE.Mesh(new THREE.SphereGeometry(.24,12,10),mat([0x9e6d50,0xd1a17d,0x704b39,0xb77e5d][i%4]));h.position.y=1.97;h.castShadow=true;g.add(h);
+ const hair2=new THREE.Mesh(new THREE.SphereGeometry(.245,10,7,0,Math.PI*2,0,Math.PI*.55),mat([0x201b19,0x4c3021,0xaaa18d][i%3]));hair2.position.y=2.04;g.add(hair2);
+ for(const sx of [-.15,.15]){const l=new THREE.Mesh(new THREE.CapsuleGeometry(.12,.52,4,7),mat(0x303846));l.position.set(sx,.48,0);g.add(l);}
+ npcs.push({g,baseX:x,baseZ:z,phase:Math.random()*6.28,dir:Math.random()*6.28,near:false});
+}
+[[-9,5],[8,9],[18,-8],[-18,-9],[31,8],[-34,10],[5,34],[-7,39],[39,-27],[-40,-29]].forEach((p,i)=>makeNPC(...p,i));
+// Parked cars
+function car(x,z,color,rot=0){const g=new THREE.Group();g.position.set(x,0,z);g.rotation.y=rot;scene.add(g);box(g,0,.65,0,2.1,.75,4,mat(color,.45,.2));box(g,0,1.18,-.25,1.65,.55,1.8,mat(0x6f929e,.22,.25));for(const xx of [-.95,.95])for(const zz of [-1.25,1.25]){const w=new THREE.Mesh(new THREE.CylinderGeometry(.35,.35,.2,12),mat(0x151719));w.rotation.z=Math.PI/2;w.position.set(xx,.35,zz);g.add(w);}}
+car(10,4,0x9e3f36,.2);car(-15,25,0x315e8b,Math.PI/2);car(32,-12,0xb7b9b5,-.4);
+let yaw=0, pitch=.28, distance=7.5, keys={}, joy={x:0,y:0}, running=false, talkCooldown=0;
+const clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
+function toast(s){const t=document.querySelector('#toast');t.textContent=s;t.style.opacity=1;clearTimeout(toast.timer);toast.timer=setTimeout(()=>t.style.opacity=0,2200);}
+window.addEventListener('keydown',e=>{keys[e.key.toLowerCase()]=true;if(e.key.toLowerCase()==='e')interact();});
+window.addEventListener('keyup',e=>keys[e.key.toLowerCase()]=false);
+let dragging=false,lastX=0,lastY=0;
+renderer.domElement.addEventListener('pointerdown',e=>{if(e.pointerType==='mouse'){dragging=true;lastX=e.clientX;lastY=e.clientY;}});
+window.addEventListener('pointerup',()=>dragging=false);
+window.addEventListener('pointermove',e=>{if(dragging){yaw-=(e.clientX-lastX)*.006;pitch=clamp(pitch+(e.clientY-lastY)*.003,-.05,.8);lastX=e.clientX;lastY=e.clientY;}});
+const joyEl=document.querySelector('#joystick'),stick=document.querySelector('#stick');let joyOn=false;
+joyEl.addEventListener('pointerdown',e=>{joyOn=true;joyEl.setPointerCapture(e.pointerId);moveJoy(e);});
+joyEl.addEventListener('pointermove',e=>{if(joyOn)moveJoy(e);});
+function moveJoy(e){const r=joyEl.getBoundingClientRect(),dx=e.clientX-(r.left+r.width/2),dy=e.clientY-(r.top+r.height/2),len=Math.hypot(dx,dy),s=Math.min(1,len/42),a=Math.atan2(dy,dx);joy.x=Math.cos(a)*s;joy.y=Math.sin(a)*s;stick.style.transform=`translate(${joy.x*34}px,${joy.y*34}px)`;}
+function resetJoy(){joyOn=false;joy.x=joy.y=0;stick.style.transform='translate(0,0)';}
+joyEl.addEventListener('pointerup',resetJoy);joyEl.addEventListener('pointercancel',resetJoy);
+document.querySelector('#run').addEventListener('pointerdown',()=>running=true);document.querySelector('#run').addEventListener('pointerup',()=>running=false);document.querySelector('#run').addEventListener('pointerleave',()=>running=false);
+document.querySelector('#interact').addEventListener('click',interact);
+function interact(){let best=null,bd=3.5;for(const n of npcs){const d=n.g.position.distanceTo(player.position);if(d<bd){bd=d;best=n;}}if(best)toast('Habitant : « Salut ! Belle journée pour se promener en ville. »');else toast('Approche-toi d’un habitant pour discuter.');}
+let prev=performance.now(),walk=0;
+function animate(now){requestAnimationFrame(animate);const dt=Math.min((now-prev)/1000,.04);prev=now;
+ let f=(keys.w||keys.arrowup?1:0)-(keys.s||keys.arrowdown?1:0)-joy.y;
+ let s=(keys.d||keys.arrowright?1:0)-(keys.a||keys.arrowleft?1:0)+joy.x;
+ const mag=Math.hypot(f,s);if(mag>1){f/=mag;s/=mag;}
+ const speed=(running||keys.shift?8:4.2);
+ const forward=new THREE.Vector3(-Math.sin(yaw),0,-Math.cos(yaw)),right=new THREE.Vector3(Math.cos(yaw),0,-Math.sin(yaw));
+ player.position.addScaledVector(forward,f*speed*dt);player.position.addScaledVector(right,s*speed*dt);
+ player.position.x=clamp(player.position.x,-53,53);player.position.z=clamp(player.position.z,-53,53);
+ if(mag>.05){player.rotation.y=Math.atan2(-s,-f)+yaw;walk+=dt*(running?13:8);legs[0].rotation.x=Math.sin(walk)*.55;legs[1].rotation.x=-Math.sin(walk)*.55;}else{legs.forEach(l=>l.rotation.x*=.8);}
+ for(const n of npcs){const t=now*.00035+n.phase;n.g.position.x=n.baseX+Math.sin(t)*1.5;n.g.position.z=n.baseZ+Math.cos(t*.8)*1.2;n.g.rotation.y=Math.atan2(Math.cos(t*.8)*.96,Math.cos(t)*1.5);}
+ const target=player.position.clone().add(new THREE.Vector3(0,1.45,0));
+ const offset=new THREE.Vector3(Math.sin(yaw)*Math.cos(pitch),Math.sin(pitch)+.12,Math.cos(yaw)*Math.cos(pitch)).multiplyScalar(distance);
+ camera.position.copy(target).add(offset);camera.lookAt(target);
+ renderer.render(scene,camera);
+}
+requestAnimationFrame(animate);
+window.addEventListener('resize',()=>{camera.aspect=innerWidth/innerHeight;camera.updateProjectionMatrix();renderer.setSize(innerWidth,innerHeight);});
+toast('Bienvenue dans URBAN 7 !');
+</script>
+</body>
+</html>
